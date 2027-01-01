@@ -10,14 +10,15 @@
 //! menu, which takes the keys while open, takes these too; the mouse's look
 //! rests while it is open.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{self as kb, GetAsyncKeyState};
 use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
 use super::menumouse::UiMode;
@@ -3196,6 +3197,70 @@ fn pressed_key(vk: u8, lparam: isize) -> u8 {
     }
 }
 
+const US_KEYBOARD: u32 = 0x0409_0409;
+
+thread_local! {
+    // Each window thread owns its layout. Keep the HWND so a different window
+    // on the same thread cannot restore it on our behalf.
+    static PREVIOUS_KEYBOARD: Cell<Option<(HWND, kb::HKL)>> = const { Cell::new(None) };
+}
+
+/// Set `LARP_IME_ENGLISH=1` to use the installed Windows US keyboard layout in the game window so IME shortcuts do not take gameplay keys.
+pub(crate) fn english_keyboard_focus(hwnd: HWND) {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    if hwnd.is_null() || !*ENABLED.get_or_init(|| {
+        std::env::var("LARP_IME_ENGLISH").is_ok_and(|value| flag(&value) == Some(true))
+    }) {
+        return;
+    }
+
+    // SAFETY: the window handle is queried on its owning thread, and Win32
+    // owns the layout handles returned by these calls.
+    unsafe {
+        if wm::GetAncestor(hwnd, wm::GA_ROOTOWNER) != hwnd {
+            return;
+        }
+        let current = kb::GetKeyboardLayout(0);
+        if current.is_null() || current as usize as u32 == US_KEYBOARD {
+            return;
+        }
+        let count = kb::GetKeyboardLayoutList(0, std::ptr::null_mut());
+        if count <= 0 {
+            return;
+        }
+        let mut layouts = vec![std::ptr::null_mut(); count as usize];
+        let count = kb::GetKeyboardLayoutList(count, layouts.as_mut_ptr());
+        if count <= 0 {
+            return;
+        }
+        layouts.truncate(count as usize);
+        let Some(layout) = layouts.into_iter().find(|layout| *layout as usize as u32 == US_KEYBOARD) else {
+            static WARNED: Once = Once::new();
+            WARNED.call_once(|| tracing::warn!("input: LARP_IME_ENGLISH requires the Windows US keyboard layout"));
+            return;
+        };
+        let previous = kb::ActivateKeyboardLayout(layout, 0);
+        if !previous.is_null() {
+            PREVIOUS_KEYBOARD.set(Some((hwnd, previous)));
+        }
+    }
+}
+
+fn restore_keyboard_layout(hwnd: HWND) {
+    if let Some((window, previous)) = PREVIOUS_KEYBOARD.get()
+        && window == hwnd
+    {
+        PREVIOUS_KEYBOARD.set(None);
+        // SAFETY: both the query and the change apply to the current window
+        // thread. Keep any input layout the player selected after our change.
+        unsafe {
+            if kb::GetKeyboardLayout(0) as usize as u32 == US_KEYBOARD {
+                kb::ActivateKeyboardLayout(previous, 0);
+            }
+        }
+    }
+}
+
 /// The windows' message handler (`larp_gpu::on_window_input`): mouse
 /// buttons and the wheel noted, the buttons forgotten with the focus, and
 /// the cursor hidden over the client area while the look holds it. Every
@@ -3203,6 +3268,11 @@ fn pressed_key(vk: u8, lparam: isize) -> u8 {
 pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize> {
     if update_led_focus(&LED_WINDOW_FOCUSED, message, wparam) {
         super::xbox_led::on_focus_regained();
+    }
+    if message == wm::WM_SETFOCUS {
+        english_keyboard_focus(hwnd);
+    } else if message == wm::WM_KILLFOCUS || message == wm::WM_NCDESTROY {
+        restore_keyboard_layout(hwnd);
     }
     if message == wm::WM_KILLFOCUS {
         PAD_CURSOR_HIDDEN.store(false, Relaxed);

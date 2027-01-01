@@ -492,7 +492,7 @@
 {"name": "LARP_HYDRATE_PSOS", "in": "classic", "about": "Whether hydration runs: more than 32 GiB of RAM (ram, in GiB) and LARP_HYDRATE_PSOS (setting) not 0/off/false/no."},
 {"name": "LARP_IA_DEDUP", "in": "classic", "about": "Whether input assembler sets that change nothing on the host list are skipped (VertexInput::vertex_changes): on unless LARP_IA_DEDUP says 0, off, false or no (every recording sets them, as before)."},
 {"name": "LARP_IDLE_INDIRECT_CAP_MB", "in": "classic", "about": "Cap on oversized (> INDIRECT_HOT_MIN) indirect scratch bytes kept inside BACKS per list type, keeping BACKS from bypassing list.rs's IDLE_INDIRECT_CAP (8 MiB/type on standard GPUs, 4 MiB/type on tight budgets, 0 disables when LARP_IDLE_INDIRECT_CAP_MB=0).", "value": "0"},
-{"name": "LARP_IME_ENGLISH", "in": "native"},
+{"name": "LARP_IME_ENGLISH", "in": "native+classic", "about": "Set LARP_IME_ENGLISH=1 to use the installed Windows US keyboard layout in the game window so IME shortcuts do not take gameplay keys.", "value": "1"},
 {"name": "LARP_IMPULSE_COMFORT", "in": "native+classic", "about": "LARP_IMPULSE_TEST=1: the motors one after the other, over and over. LARP_IMPULSE_COMFORT=1: strong levels are held back, the quick pulses are slower and the faintest hum rests (felt, Config::gentle)", "value": "1"},
 {"name": "LARP_IMPULSE_GAIN", "in": "native+classic", "about": "LARP_IMPULSE_WHEELS=0: slip guessed from the body's speed. LARP_IMPULSE_GAIN (0 to 2, 1): how strong."},
 {"name": "LARP_IMPULSE_TEST", "in": "native+classic", "about": "LARP_IMPULSE_GAIN (0 to 2, 1): how strong. LARP_IMPULSE_TEST=1: the motors one after the other, over and over.", "value": "1"},
