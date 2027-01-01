@@ -161,7 +161,7 @@ fn hook(hwnd: HWND) {
         wm::SetWindowLongPtrW(hwnd, wm::GWLP_WNDPROC, window_proc as *const () as isize);
         // CreateWindowEx may already have delivered WM_SETFOCUS.
         if windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus() == hwnd {
-            super::gameinput::mnk::english_keyboard_focus(hwnd);
+            super::gameinput::mnk::disable_game_ime(hwnd);
         }
     }
 }
